@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <title>Test Supabase</title>
+  <style>
+    body { font-family: sans-serif; max-width: 520px; margin: 40px auto; padding: 0 16px; }
+    input, button { padding: 8px 12px; font-size: 15px; }
+    li { margin: 8px 0; }
+  </style>
+</head>
+<body>
+  <h2>Test rapido Supabase</h2>
+  <input id="nuovaNota" type="text" placeholder="Scrivi una nota di prova..." />
+  <button onclick="aggiungiNota()">Salva</button>
+  <button onclick="caricaNote()">Ricarica</button>
+  <button onclick="esportaCSV()">Esporta CSV</button>
+  <p id="stato"></p>
+  <ul id="lista"></ul>
+
+  <script>
+    const SUPABASE_URL = "https://wwxlvosyoxdakxfubzrr.supabase.co";
+    const ANON_KEY = "sb_publishable_BLGfNucgyuVxmHP26jE65w_w6LkaVd2";
+    const ENDPOINT = `${SUPABASE_URL}/rest/v1/test_note`;
+
+    const headers = {
+      "Content-Type": "application/json",
+      "apikey": ANON_KEY,
+      "Authorization": `Bearer ${ANON_KEY}`
+    };
+
+    async function caricaNote() {
+      const stato = document.getElementById("stato");
+      const lista = document.getElementById("lista");
+      stato.textContent = "Caricamento...";
+      try {
+        const res = await fetch(`${ENDPOINT}?select=*&order=id.desc`, { headers });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const dati = await res.json();
+        lista.innerHTML = dati.map(r => `<li>#${r.id} — ${r.testo}</li>`).join("");
+        stato.textContent = `OK: ${dati.length} righe caricate.`;
+      } catch (err) {
+        stato.textContent = `Errore lettura: ${err.message}`;
+      }
+    }
+
+    async function aggiungiNota() {
+      const input = document.getElementById("nuovaNota");
+      const stato = document.getElementById("stato");
+      const testo = input.value.trim();
+      if (!testo) return;
+
+      stato.textContent = "Salvataggio...";
+      try {
+        const res = await fetch(ENDPOINT, {
+          method: "POST",
+          headers: { ...headers, "Prefer": "return=minimal" },
+          body: JSON.stringify({ testo })
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        input.value = "";
+        await caricaNote();
+      } catch (err) {
+        stato.textContent = `Errore scrittura: ${err.message}`;
+      }
+    }
+
+    async function esportaCSV() {
+      const stato = document.getElementById("stato");
+      stato.textContent = "Preparazione CSV...";
+      try {
+        // Endpoint REST di Supabase supporta direttamente Accept: text/csv
+        const res = await fetch(`${ENDPOINT}?select=id,created_at,testo,fatto&order=id.asc`, {
+          headers: {
+            "apikey": ANON_KEY,
+            "Authorization": `Bearer ${ANON_KEY}`,
+            "Accept": "text/csv"
+          }
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const csvTesto = await res.text();
+        const blob = new Blob([csvTesto], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = `test_note_${new Date().toISOString().slice(0, 10)}.csv`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        URL.revokeObjectURL(url);
+
+        stato.textContent = "CSV scaricato!";
+      } catch (err) {
+        stato.textContent = `Errore export CSV: ${err.message}`;
+      }
+    }
+
+    caricaNote();
+  </script>
+</body>
+</html>
